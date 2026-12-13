@@ -722,6 +722,22 @@
         // static hosting (GitHub Pages): no server, so the request is sent through WhatsApp (or email)
         const lines = [[u('name'), data.name], [u('company'), data.company], [u('phone'), data.phone], [u('email'), data.email], [u('country'), data.country], [u('interest'), data.machine], [u('message'), data.message]]
           .filter(([, v]) => v && String(v).trim()).map(([k, v]) => `${k}: ${String(v).trim()}`).join('\n');
+        // 1) free email delivery through Web3Forms when an access key is set (Admin › Settings)
+        const key = String(S.web3formsKey || '').trim();
+        if (/^[0-9a-f-]{20,}$/i.test(key)) {
+          const btn0 = f.querySelector('button[type=submit]'), old0 = btn0.innerHTML; btn0.disabled = true; btn0.textContent = u('sending');
+          try {
+            const r = await fetch('https://api.web3forms.com/submit', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+              body: JSON.stringify({ access_key: key, subject: `${u('quote')} — ${data.name}${data.machine ? ' — ' + data.machine : ''}`, from_name: t(S.siteName) || 'Suzhou Manhal',
+                name: data.name, email: data.email || undefined, phone: data.phone, company: data.company, country: data.country, machine: data.machine, message: data.message || '-', language: lang, botcheck: data.website ? 'on' : '' }) });
+            const j = await r.json().catch(() => ({}));
+            if (!r.ok || j.success === false) throw new Error();
+            msg.className = 'form-msg ok'; msg.textContent = u('sent'); f.reset();
+            btn0.disabled = false; btn0.innerHTML = old0;
+            return;
+          } catch { btn0.disabled = false; btn0.innerHTML = old0; /* fall back to WhatsApp below */ }
+        }
+        // 2) otherwise (or if the email service fails): WhatsApp, then email app
         const em = ((CT.emails || [])[0] || {}).value;
         const url = CT.whatsapp ? `https://wa.me/${digits(CT.whatsapp)}?text=${encodeURIComponent(lines)}`
           : em ? `mailto:${em}?subject=${encodeURIComponent(u('quote') + ' — ' + t(S.siteName))}&body=${encodeURIComponent(lines)}` : '';
