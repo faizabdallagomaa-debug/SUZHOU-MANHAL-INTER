@@ -165,6 +165,10 @@ body.tilt-on :is(.m-card, .cat-card, .svc, .why).tl::after { opacity: 1; }
 .mk-banner { background: var(--navy); box-shadow: none; }
 .mk-banner i { color: var(--brass); }
 .footer { background: #0A1F36; }
+/* admin button: visible (one click opens the control panel login) */
+.footer .admin-btn { color: #fff; background: rgba(176,141,87,.16); border: 1px solid rgba(176,141,87,.55); text-decoration: none; padding: 8px 16px; font-size: .85rem; }
+.footer .admin-btn:hover { background: var(--brass); border-color: var(--brass); color: #fff; }
+.drawer .drawer-admin { width: 100%; justify-content: center; }
 .footer h4::after { background: var(--brass); }
 
 /* ---------- header ---------- */

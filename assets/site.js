@@ -35,6 +35,11 @@
     return `<div class="rich">${out}</div>`;
   }
   const STATIC = !!window.__STATIC__; // true on static hosting (GitHub Pages): no server, no admin, form goes via WhatsApp
+  // the same front end runs on the Node server, on WordPress (window.SM_API set by the theme) and on static hosting
+  const SMAPI = window.SM_API || null;
+  const apiUrl = p => (SMAPI && SMAPI.base ? SMAPI.base + p : '/api/' + p);
+  const ADMIN_URL = (SMAPI && SMAPI.adminUrl) || '/admin/';
+  const ASSET = window.__ASSET_BASE__ || (STATIC ? './' : '/');
   const safeUrl = url => {
     const s = String(url || '').trim();
     if (!s) return '#';
@@ -58,7 +63,7 @@
   const pages = C.pages || [];
   const catById = id => cats.find(c => c.id === id);
   const machineCount = id => machines.filter(m => m.cat === id).length;
-  const logo = S.logo || (STATIC ? './assets/img/logo-mark.png' : '/assets/img/logo-mark.png');
+  const logo = S.logo || ASSET + 'assets/img/logo-mark.png';
   const logoWhite = S.logoWhite || logo;
   const flag = (code, w = 80) => code ? `<img src="https://flagcdn.com/w${w}/${esc(String(code).toLowerCase())}.png" srcset="https://flagcdn.com/w${w * 2}/${esc(String(code).toLowerCase())}.png 2x" alt="" loading="lazy">` : '';
   const arrow = `<i class="fa-solid fa-arrow-left flip-x" aria-hidden="true"></i>`;
@@ -108,8 +113,7 @@
         <a href="#/contact" class="btn btn-primary" style="margin-top:14px">${u('quote')}</a>
         ${CT.whatsapp ? `<a href="${esc(waLink())}" target="_blank" rel="noopener" class="btn btn-wa" style="margin-top:8px">${icon('fa-brands fa-whatsapp')} ${u('whatsapp')}</a>` : ''}
         <div class="lang-row">${LANGS.map(l => `<button class="btn btn-sm ${l.code === lang ? 'btn-primary' : 'btn-outline'}" data-setlang="${l.code}">${esc(l.name)}</button>`).join('')}</div>
-        <div class="socials" style="margin-top:16px">${socialsHTML()}</div>
-      </aside>
+        <div class="socials" style="margin-top:16px">${socialsHTML()}</div>      </aside>
       <main id="main" tabindex="-1"></main>
       ${footerHTML()}
       ${CT.floatingWhatsapp !== false && CT.whatsapp ? `<a class="fab-wa" href="${esc(waLink())}" target="_blank" rel="noopener" aria-label="WhatsApp">${icon('fa-brands fa-whatsapp')}</a>` : ''}
@@ -133,8 +137,7 @@
             ${socials.length ? `<div class="f-social-icons">${socials.map(s => `<a href="${esc(safeUrl(s.url))}" target="_blank" rel="noopener" class="sc-${esc(s.platform)}" aria-label="${esc(s.platform)}">${icon(s.icon)}</a>`).join('')}</div>` : ''}
           </div>
           <div><h4>${u('quickLinks')}</h4><ul>${navItems().map(([h, l]) => `<li><a href="${h}">${esc(l)}</a></li>`).join('')}
-            ${pages.filter(p => p.showInFooter && !p.showInNav && p.slug).map(p => `<li><a href="#/page/${encodeURIComponent(p.slug)}">${tx(p.title)}</a></li>`).join('')}</ul>
-            ${STATIC ? '' : `<button class="admin-btn" data-admin type="button" title="3×">${icon('fa-solid fa-lock')} ${u('adminBtn')}</button>`}</div>
+            ${pages.filter(p => p.showInFooter && !p.showInNav && p.slug).map(p => `<li><a href="#/page/${encodeURIComponent(p.slug)}">${tx(p.title)}</a></li>`).join('')}</ul></div>
           <div><h4>${u('contactInfo')}</h4><ul class="f-contact">
             ${(CT.phones || []).map(p => `<li>${icon('fa-solid fa-phone')}<a class="ltr" href="${tel(p.number)}">${esc(p.number)}</a></li>`).join('')}
             ${(CT.emails || []).map(e => `<li>${icon('fa-regular fa-envelope')}<a href="mailto:${esc(e.value)}">${esc(e.value)}</a></li>`).join('')}
@@ -142,7 +145,7 @@
           </ul></div>
         </div>
         <div class="footer-bottom">
-          <span>${tx(S.copyright)} ${new Date().getFullYear()}</span>
+          <span ${STATIC ? '' : 'data-admin'}>${tx(S.copyright)} ${new Date().getFullYear()}</span>
           <span class="f-langs">${LANGS.map(l => `<button data-setlang="${l.code}" class="${l.code === lang ? 'on' : ''}">${esc(l.name)}</button>`).join('')}</span>
         </div>
       </div>
@@ -532,7 +535,7 @@
       firstView = false;
       const body = JSON.stringify({ p: path, m: machineId, tz: (Intl.DateTimeFormat().resolvedOptions().timeZone || ''), l: lang, r: ref, d: matchMedia('(max-width: 760px)').matches ? 'm' : 'd', v: vid });
       if (STATIC) return;
-      fetch('/api/track', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => {});
+      fetch(apiUrl('track'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => {});
     } catch { /* never break the page */ }
   }
   /* structured data (schema.org) for search engines */
@@ -679,7 +682,7 @@
   }
 
   /* ---------- events ---------- */
-  let adminClicks = 0, adminTimer = null;
+  let adminClicks = 0, adminLast = 0;
   document.addEventListener('click', e => {
     if (e.target.closest('[data-print]')) { window.print(); return; }
     const skip = e.target.closest('[data-skip]');
@@ -687,10 +690,11 @@
     const el = e.target.closest('[data-setlang],[data-langmenu],[data-menu],[data-close],.to-top,[data-scroll],[data-admin]');
     document.querySelectorAll('.lang-wrap.open').forEach(w => { if (!el || !w.contains(el)) w.classList.remove('open'); });
     if (!el) return;
+    // secret entry: 3 quick clicks on the copyright line (no visible admin button for visitors)
     if (el.hasAttribute('data-admin')) {
-      adminClicks++; clearTimeout(adminTimer);
-      adminTimer = setTimeout(() => (adminClicks = 0), 900);
-      if (adminClicks >= 3) { adminClicks = 0; location.href = '/admin/'; }
+      const now = Date.now();
+      adminClicks = now - adminLast < 700 ? adminClicks + 1 : 1; adminLast = now;
+      if (adminClicks >= 3) { adminClicks = 0; location.href = ADMIN_URL; }
       return;
     }
     if (el.hasAttribute('data-langmenu')) { el.parentElement.classList.toggle('open'); return; }
@@ -749,7 +753,7 @@
       const btn = f.querySelector('button[type=submit]');
       const old = btn.innerHTML; btn.disabled = true; btn.textContent = u('sending');
       try {
-        const r = await fetch('/api/message', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+        const r = await fetch(apiUrl('message'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
         if (!r.ok) throw new Error();
         msg.className = 'form-msg ok'; msg.textContent = u('sent'); f.reset();
       } catch { msg.className = 'form-msg err'; msg.textContent = u('sendErr'); }
